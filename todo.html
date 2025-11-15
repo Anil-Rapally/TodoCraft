@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>TodoCraft</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f5f6fa;
+      --text: #111;
+      --card: #fff;
+      --primary: #6366f1;
+      --secondary: #10b981;
+    }
+    body.dark {
+      --bg: #0f172a;
+      --text: #f1f5f9;
+      --card: #1e293b;
+    }
+    * {margin:0;padding:0;box-sizing:border-box;}
+    body {
+      font-family: system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height:100vh;
+      padding:20px;
+      transition: background .3s, color .3s;
+    }
+    .container {max-width:1200px;margin:auto;}
+    h1 {text-align:center;color:var(--primary);margin-bottom:10px;}
+    .top-bar {display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;}
+    .btn {padding:6px 12px;border:none;border-radius:6px;cursor:pointer;font-weight:600;}
+    .btn-primary {background:var(--primary);color:#fff;}
+    .btn-secondary {background:var(--secondary);color:#fff;}
+    .btn:hover {opacity:0.9;}
+    .stats {display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:20px;}
+    .stat-card {
+      background:var(--card);padding:10px 20px;border-radius:10px;
+      box-shadow:0 2px 6px rgba(0,0,0,0.08);text-align:center;flex:1;
+      min-width:100px;
+    }
+    .main {display:grid;grid-template-columns:2fr 1fr;gap:20px;}
+    @media(max-width:900px){.main{grid-template-columns:1fr;}}
+    .card {
+      background:var(--card);
+      padding:20px;border-radius:10px;
+      box-shadow:0 2px 6px rgba(0,0,0,0.08);
+      margin-bottom:20px;
+      transition: background .3s;
+    }
+    input,select,textarea {
+      width:100%;padding:8px;margin:5px 0;border:1px solid #ddd;border-radius:6px;
+      background:var(--bg);color:var(--text);
+    }
+    .filters {margin:15px 0;display:flex;gap:10px;flex-wrap:wrap;}
+    .filter-btn {
+      padding:6px 12px;border:1px solid #ddd;border-radius:20px;
+      background:var(--card);cursor:pointer;
+    }
+    .filter-btn.active {background:var(--primary);color:#fff;border:none;}
+    .task-item {
+      background:var(--bg);margin-bottom:10px;padding:12px;
+      border-left:4px solid var(--primary);border-radius:8px;
+      transition:.3s;
+    }
+    .task-item.completed {opacity:0.6;text-decoration:line-through;}
+    .task-header{display:flex;justify-content:space-between;align-items:center;}
+    .task-actions{display:flex;gap:5px;}
+    .action-btn{padding:4px 8px;border:none;border-radius:4px;cursor:pointer;color:#fff;}
+    .complete-btn{background:#10b981;}
+    .edit-btn{background:#3b82f6;}
+    .delete-btn{background:#ef4444;}
+    .badge{font-size:0.75em;padding:2px 6px;border-radius:10px;background:#ddd;margin-right:5px;}
+    svg{display:block;margin:auto;}
+    /* Pomodoro */
+    #timerDisplay {
+      font-size: 2rem;
+      text-align: center;
+      margin-bottom: 5px;
+      font-weight: 700;
+    }
+    .progress{height:20px;background:#ddd;border-radius:10px;overflow:hidden;margin-top:10px;}
+    .progress-bar{height:100%;background:var(--primary);width:0%;transition:width 1s;}
+    /* Habits */
+    .habit-list{display:flex;flex-direction:column;gap:10px;}
+    .habit {
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      background:var(--bg);
+      padding: 8px 12px;
+      border-radius: 8px;
+      border-left: 4px solid var(--secondary);
+    }
+    .habit .streak{font-size:0.9em;color:var(--secondary);}
+    .habit button {
+      background:#ef4444;
+      border:none;
+      border-radius:6px;
+      color:#fff;
+      padding:4px 8px;
+      cursor:pointer;
+      font-weight:600;
+    }
+    /* Dark Mode Button */
+    .toggle-dark{background:var(--card);border:1px solid #ddd;padding:6px 12px;border-radius:6px;cursor:pointer;}
+    .small{font-size:0.9em;color:#555;}
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="top-bar">
+    <h1>TodoCraft</h1>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div id="userInfo" class="small"></div>
+      <button class="btn" onclick="logout()">Logout</button>
+      <button class="toggle-dark" onclick="toggleDark()">🌙</button>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat-card"><div id="totalTasks">0</div><small>Total</small></div>
+    <div class="stat-card"><div id="completedTasks">0</div><small>Done</small></div>
+    <div class="stat-card"><div id="productivityScore">0%</div><small>Productivity</small></div>
+  </div>
+
+  <div class="main">
+    <!-- Tasks -->
+    <div>
+      <div class="card">
+        <h3>Add Task</h3>
+        <input type="text" id="taskTitle" placeholder="Title" />
+        <select id="taskCategory">
+          <option value="work">Work</option>
+          <option value="personal">Personal</option>
+        </select>
+        <select id="taskPriority">
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+        <input type="datetime-local" id="taskDue" />
+        <textarea id="taskDescription" placeholder="Description"></textarea>
+        <button class="btn btn-primary" onclick="addTask()">+ Add Task</button>
+        <div class="filters">
+          <button class="filter-btn active" data-filter="all">All</button>
+          <button class="filter-btn" data-filter="today">Today</button>
+          <button class="filter-btn" data-filter="week">This Week</button>
+          <button class="filter-btn" data-filter="month">This Month</button>
+          <button class="filter-btn" data-filter="high">High Priority</button>
+          <button class="filter-btn" data-filter="completed">Completed</button>
+        </div>
+        <div id="tasksContainer"></div>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div>
+      <div class="card">
+        <h3>Task Distribution</h3>
+        <svg width="200" height="200" id="pieChart"></svg>
+      </div>
+      <div class="card">
+        <h3>Pomodoro Timer</h3>
+        <div id="timerDisplay">25:00</div>
+        <div class="progress"><div id="progressBar" class="progress-bar"></div></div>
+        <div style="margin-top:10px;">
+          <button class="btn btn-primary" onclick="startPomodoro()">Start</button>
+          <button class="btn btn-secondary" onclick="pausePomodoro()">Pause</button>
+          <button class="btn" onclick="resetPomodoro()">Reset</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Habits Tracker</h3>
+        <div class="habit-list" id="habitList"></div>
+        <input type="text" id="habitInput" placeholder="New habit" />
+        <button class="btn btn-primary" onclick="addHabit()">+ Add Habit</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const SUPABASE_URL = 'https://milggghmbculvahezypa.supabase.co';
+   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pbGdnZ2htYmN1bHZhaGV6eXBhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEyMzY2NDEsImV4cCI6MjA3NjgxMjY0MX0._D8p4o9z3keaAxJaVus0Tdva6o1lxyV8bRi7NcI9IWU';
+  const { createClient } = window.supabase;
+  const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  let currentUser = null;
+
+  async function initAuth() {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) { window.location.href = 'login.html'; return; }
+    currentUser = session.user;
+    const ui = document.getElementById('userInfo');
+    if (ui) ui.textContent = currentUser.email || '';
+    await loadTasks();
+    await loadHabits();
+    renderTasks();
+    updateStats();
+    renderHabits();
+  }
+
+  function logout(){
+    supabase.auth.signOut().then(() => window.location.href = 'login.html');
+  }
+
+  // === Dark Mode ===
+  function toggleDark() {
+    document.body.classList.toggle("dark");
+  }
+
+  // === Tasks and Filters ===
+  let tasks = [];
+  let habits = [];
+  let currentFilter = "all";
+
+  const totalTasks = document.getElementById("totalTasks");
+  const completedTasks = document.getElementById("completedTasks");
+  const productivityScore = document.getElementById("productivityScore");
+  const tasksContainer = document.getElementById("tasksContainer");
+
+  const taskTitle = document.getElementById("taskTitle");
+  const taskCategory = document.getElementById("taskCategory");
+  const taskPriority = document.getElementById("taskPriority");
+  const taskDue = document.getElementById("taskDue");
+  const taskDescription = document.getElementById("taskDescription");
+
+  async function loadTasks(){
+    if (!currentUser) return;
+    const { data, error } = await supabase
+      .from('tasks')
+      .select('*')
+      .eq('user_id', currentUser.id)
+      .order('created_at', { ascending: true });
+    if (!error && data) {
+      tasks = data.map(t => ({
+        id: t.id,
+        title: t.title,
+        category: t.category,
+        priority: t.priority,
+        due: t.due,
+        description: t.description,
+        completed: t.completed
+      }));
+    }
+  }
+
+  function saveTasks() { /* Supabase-managed; no-op */ }
+
+  async function addTask() {
+    const title = taskTitle.value.trim();
+    if (!title) return alert("Please enter a task title");
+
+    const newTask = {
+      id: Date.now(),
+      title,
+      category: taskCategory.value,
+      priority: taskPriority.value,
+      due: taskDue.value,
+      description: taskDescription.value,
+      completed: false,
+      user_id: currentUser ? currentUser.id : null,
+    };
+    tasks.push({ ...newTask });
+
+    if (currentUser) {
+      const { error } = await supabase.from('tasks').insert([newTask]);
+      if (error) console.error('Insert task error:', error.message);
+    }
+
+    renderTasks();
+    updateStats();
+
+    taskTitle.value = "";
+    taskDescription.value = "";
+    taskDue.value = "";
+  }
+
+  function renderTasks() {
+     tasksContainer.innerHTML = "";
+     const filtered = filterTasks();
+     if (!filtered.length) {
+       tasksContainer.innerHTML = "<p style='color:gray'>No tasks</p>";
+       return;
+     }
+
+     filtered.forEach((t) => {
+       const d = document.createElement("div");
+       d.className = "task-item " + (t.completed ? "completed" : "");
+       d.innerHTML = `
+         <div class="task-header">
+           <b>${t.title}</b>
+           <div class="task-actions">
+             <button class="action-btn complete-btn" onclick="toggleComplete(${t.id})">${t.completed ? "↩" : "✓"}</button>
+             <button class="action-btn edit-btn" onclick="editTask(${t.id})">✏</button>
+             <button class="action-btn delete-btn" onclick="deleteTask(${t.id})">×</button>
+           </div>
+         </div>
+         <div>${t.description || ""}</div>
+         <div>
+           <span class="badge">${t.category}</span>
+           <span class="badge">${t.priority}</span>
+           ${
+             t.due
+               ? "<span class='badge'>" + new Date(t.due).toLocaleString() + "</span>"
+               : ""
+           }
+         </div>`;
+       tasksContainer.appendChild(d);
+     });
+   }
+
+   function filterTasks() {
+     const now = new Date();
+     const todayStr = now.toDateString();
+
+     // Week start (Sunday)
+     const weekStart = new Date(now);
+     weekStart.setHours(0, 0, 0, 0);
+     weekStart.setDate(now.getDate() - now.getDay());
+
+     // Month start
+     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+     switch (currentFilter) {
+       case "today":
+         return tasks.filter(
+           (t) => t.due && new Date(t.due).toDateString() === todayStr
+         );
+       case "week":
+         return tasks.filter(
+           (t) => t.due && new Date(t.due) >= weekStart && new Date(t.due) <= now
+         );
+       case "month":
+         return tasks.filter(
+           (t) => t.due && new Date(t.due) >= monthStart && new Date(t.due) <= now
+         );
+       case "high":
+         return tasks.filter((t) => t.priority === "high");
+       case "completed":
+         return tasks.filter((t) => t.completed);
+       default:
+         return tasks;
+     }
+   }
+
+   async function toggleComplete(id) {
+    const t = tasks.find((x) => x.id === id);
+    if (t) {
+      t.completed = !t.completed;
+      if (currentUser) {
+        const { error } = await supabase.from('tasks').update({ completed: t.completed }).eq('id', id);
+        if (error) console.error('Update task error:', error.message);
+      }
+      renderTasks();
+      updateStats();
+    }
+  }
+
+  async function editTask(id) {
+    const t = tasks.find((x) => x.id === id);
+    if (t) {
+      const newTitle = prompt("Edit title", t.title);
+      if (newTitle !== null) {
+        t.title = newTitle.trim() || t.title;
+        if (currentUser) {
+          const { error } = await supabase.from('tasks').update({ title: t.title }).eq('id', id);
+          if (error) console.error('Update title error:', error.message);
+        }
+        renderTasks();
+        updateStats();
+      }
+    }
+  }
+
+  async function deleteTask(id) {
+    tasks = tasks.filter((t) => t.id !== id);
+    if (currentUser) {
+      const { error } = await supabase.from('tasks').delete().eq('id', id);
+      if (error) console.error('Delete task error:', error.message);
+    }
+    renderTasks();
+    updateStats();
+  }
+
+  // Filters buttons logic
+  document.querySelectorAll(".filter-btn").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".filter-btn").forEach((b) =>
+        b.classList.remove("active")
+      );
+      btn.classList.add("active");
+      currentFilter = btn.dataset.filter;
+      renderTasks();
+    })
+  );
+
+  function updateStats() {
+    const total = tasks.length,
+      done = tasks.filter((t) => t.completed).length;
+    totalTasks.textContent = total;
+    completedTasks.textContent = done;
+    productivityScore.textContent = total ? Math.round((done / total) * 100) + "%" : "0%";
+    updatePieChart();
+  }
+
+  // Pie chart
+  function updatePieChart() {
+    const svg = document.getElementById("pieChart");
+    svg.innerHTML = "";
+    if (!tasks.length) return;
+    const cats = {};
+    tasks.forEach((t) => {
+      cats[t.category] = (cats[t.category] || 0) + 1;
+    });
+    const total = tasks.length;
+    let start = 0;
+    const colors = ["#6366f1", "#10b981", "#f59e0b", "#ef4444"];
+    let i = 0;
+    for (let cat in cats) {
+      const val = cats[cat],
+        angle = (val / total) * 2 * Math.PI;
+      const x1 = 100 + 100 * Math.cos(start),
+        y1 = 100 + 100 * Math.sin(start);
+      const x2 = 100 + 100 * Math.cos(start + angle),
+        y2 = 100 + 100 * Math.sin(start + angle);
+      const large = angle > Math.PI ? 1 : 0;
+      const path = `M100,100 L${x1},${y1} A100,100 0 ${large},1 ${x2},${y2} Z`;
+      const slice = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      slice.setAttribute("d", path);
+      slice.setAttribute("fill", colors[i % colors.length]);
+      svg.appendChild(slice);
+      start += angle;
+      i++;
+    }
+  }
+
+  // === Pomodoro Timer ===
+  let timer = 25 * 60; // 25 minutes
+  let interval = null;
+  let running = false;
+
+  const timerDisplay = document.getElementById("timerDisplay");
+  const progressBar = document.getElementById("progressBar");
+  const fullDuration = 25 * 60;
+
+  function updateDisplay() {
+    const m = Math.floor(timer / 60);
+    const s = timer % 60;
+    timerDisplay.textContent = `${m}:${s.toString().padStart(2, "0")}`;
+    progressBar.style.width = ((fullDuration - timer) / fullDuration) * 100 + "%";
+  }
+
+  function startPomodoro() {
+    if (running) return;
+    running = true;
+    interval = setInterval(() => {
+      if (timer > 0) {
+        timer--;
+        updateDisplay();
+      } else {
+        resetPomodoro();
+        alert("Break time!");
+      }
+    }, 1000);
+  }
+
+  function pausePomodoro() {
+    clearInterval(interval);
+    running = false;
+  }
+
+  function resetPomodoro() {
+    clearInterval(interval);
+    running = false;
+    timer = fullDuration;
+    updateDisplay();
+  }
+
+  updateDisplay();
+
+  // === Habits Tracker ===
+  const habitList = document.getElementById("habitList");
+  const habitInput = document.getElementById("habitInput");
+
+  function saveHabits() { /* Supabase-managed; no-op */ }
+
+  async function loadHabits(){
+    if (!currentUser) return;
+    const { data, error } = await supabase
+      .from('habits')
+      .select('*')
+      .eq('user_id', currentUser.id)
+      .order('created_at', { ascending: true });
+    if (!error && data) {
+      habits = data.map(h => ({ id: h.id, name: h.name, streak: h.streak, lastDone: h.last_done }));
+    }
+  }
+
+  function renderHabits() {
+    habitList.innerHTML = "";
+    if (habits.length === 0) {
+      habitList.innerHTML = "<p style='color:gray'>No habits added</p>";
+      return;
+    }
+    habits.forEach((h) => {
+      const row = document.createElement("div");
+      row.className = "habit";
+      row.innerHTML = `
+        <span>${h.name}</span>
+        <span class="streak" title="Current streak 🔥">🔥 ${h.streak}</span>
+        <div>
+          <button onclick="markHabit(${h.id})" title="Mark as done">Done</button>
+          <button onclick="deleteHabit(${h.id})" title="Delete habit" style="background:#ef4444;">×</button>
+        </div>
+      `;
+      habitList.appendChild(row);
+    });
+  }
+
+  async function addHabit() {
+    const name = habitInput.value.trim();
+    if (!name) return alert("Please enter a habit name");
+    const newHabit = { id: Date.now(), name, streak: 0, last_done: null, user_id: currentUser ? currentUser.id : null };
+    habits.push({ id: newHabit.id, name: newHabit.name, streak: 0, lastDone: null });
+    if (currentUser) {
+      const { error } = await supabase.from('habits').insert([newHabit]);
+      if (error) console.error('Insert habit error:', error.message);
+    }
+    renderHabits();
+    habitInput.value = "";
+  }
+
+  async function markHabit(id) {
+    const h = habits.find((x) => x.id === id);
+    if (!h) return;
+
+    const today = new Date().toDateString();
+    if (h.lastDone === today) return;
+
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+
+    if (h.lastDone === yesterday.toDateString()) {
+      h.streak++;
+    } else {
+      h.streak = 1;
+    }
+    h.lastDone = today;
+
+    if (currentUser) {
+      const { error } = await supabase.from('habits').update({ streak: h.streak, last_done: h.lastDone }).eq('id', id);
+      if (error) console.error('Update habit error:', error.message);
+    }
+    renderHabits();
+  }
+
+  async function deleteHabit(id) {
+    habits = habits.filter((h) => h.id !== id);
+    if (currentUser) {
+      const { error } = await supabase.from('habits').delete().eq('id', id);
+      if (error) console.error('Delete habit error:', error.message);
+    }
+    renderHabits();
+  }
+
+  // Initial auth bootstrap
+  initAuth();
+</script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reset Password • TodoCraft</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root { --bg:#f5f6fa; --text:#111; --card:#fff; --primary:#6366f1; }
+    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+    .card { background: var(--card); padding: 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); width: 360px; }
+    h1 { text-align: center; color: var(--primary); margin-bottom: 10px; }
+    input { width:100%; padding:10px; margin:6px 0; border:1px solid #ddd; border-radius:6px; }
+    .btn { width:100%; padding:10px; border:none; border-radius:6px; cursor:pointer; font-weight:600; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .small { text-align:center; color: #555; font-size: 0.9em; }
+    .error { color: #ef4444; margin-top: 6px; font-size: 0.9em; }
+    .success { color: #10b981; margin-top: 6px; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Reset Password</h1>
+    <p class="small">Enter a new password to complete the reset.</p>
+    <input type="password" id="newPassword" placeholder="New Password" />
+    <input type="password" id="confirmPassword" placeholder="Confirm Password" />
+    <button class="btn btn-primary" id="resetBtn">Update Password</button>
+    <div id="error" class="error"></div>
+    <div id="success" class="success"></div>
+    <p class="small" id="sessionHint"></p>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://milggghmbculvahezypa.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pbGdnZ2htYmN1bHZhaGV6eXBhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEyMzY2NDEsImV4cCI6MjA3NjgxMjY0MX0._D8p4o9z3keaAxJaVus0Tdva6o1lxyV8bRi7NcI9IWU';
+    const { createClient } = window.supabase;
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    async function init() {
+      const hint = document.getElementById('sessionHint');
+      const { data: { session }, error } = await supabase.auth.getSession();
+      if (error) {
+        hint.textContent = 'Error reading session. Try opening the link again.';
+        return;
+      }
+      if (!session) {
+        hint.textContent = 'Reset link invalid or expired. Request a new password reset from Login.';
+      } else {
+        hint.textContent = `Resetting for: ${session.user?.email || 'your account'}`;
+      }
+    }
+
+    async function doReset() {
+      const newPassword = document.getElementById('newPassword').value.trim();
+      const confirmPassword = document.getElementById('confirmPassword').value.trim();
+      const errorEl = document.getElementById('error');
+      const successEl = document.getElementById('success');
+      errorEl.textContent = '';
+      successEl.textContent = '';
+
+      if (!newPassword || !confirmPassword) { errorEl.textContent = 'Enter and confirm your new password.'; return; }
+      if (newPassword.length < 6) { errorEl.textContent = 'Password must be at least 6 characters.'; return; }
+      if (newPassword !== confirmPassword) { errorEl.textContent = 'Passwords do not match.'; return; }
+
+      try {
+        const { error } = await supabase.auth.updateUser({ password: newPassword });
+        if (error) { errorEl.textContent = error.message; return; }
+        successEl.textContent = 'Password updated successfully! Redirecting to login…';
+        setTimeout(() => { window.location.href = 'login.html'; }, 1200);
+      } catch (e) {
+        errorEl.textContent = `Unexpected error: ${e?.message || e}`;
+      }
+    }
+
+    document.getElementById('resetBtn').addEventListener('click', doReset);
+    init();
+  </script>
+</body>
+</html>

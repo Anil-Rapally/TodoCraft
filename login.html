@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Login • TodoCraft</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f5f6fa;
+      --text: #111;
+      --card: #fff;
+      --primary: #6366f1;
+    }
+    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+    .card { background: var(--card); padding: 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); width: 360px; }
+    h1 { text-align: center; color: var(--primary); margin-bottom: 10px; }
+    input { width:100%; padding:10px; margin:6px 0; border:1px solid #ddd; border-radius:6px; }
+    .btn { width:100%; padding:10px; border:none; border-radius:6px; cursor:pointer; font-weight:600; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .small { text-align:center; color: #555; font-size: 0.9em; }
+    .error { color: #ef4444; margin-top: 6px; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>TodoCraft Login</h1>
+    <p class="small">Sign in with your email to sync tasks.</p>
+    <input type="email" id="email" placeholder="Email" />
+    <input type="password" id="password" placeholder="Password" />
+    <button class="btn btn-primary" id="loginBtn">Log In</button>
+    <button class="btn" id="signupBtn" style="margin-top:6px;">Sign Up</button>
+    <button class="btn" id="forgotBtn" style="margin-top:6px; background:#6b7280; color:#fff;">Forgot Password</button>
+    <div id="error" class="error"></div>
+    <div id="success" style="color: #10b981; margin-top: 6px; font-size: 0.9em;"></div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://milggghmbculvahezypa.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pbGdnZ2htYmN1bHZhaGV6eXBhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEyMzY2NDEsImV4cCI6MjA3NjgxMjY0MX0._D8p4o9z3keaAxJaVus0Tdva6o1lxyV8bRi7NcI9IWU';
+    const { createClient } = window.supabase;
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    async function login() {
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value.trim();
+      const errorEl = document.getElementById('error');
+      errorEl.textContent = '';
+      if (!email || !password) { errorEl.textContent = 'Enter email and password.'; return; }
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) { errorEl.textContent = error.message; return; }
+      window.location.href = 'todo.html';
+    }
+
+    async function signup() {
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value.trim();
+      const errorEl = document.getElementById('error');
+      errorEl.textContent = '';
+      if (!email || !password) { errorEl.textContent = 'Enter email and password.'; return; }
+      try {
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: `${location.origin}/todo.html` }
+        });
+        if (error) {
+          errorEl.textContent = `${error.message || 'Signup failed.'}`;
+          return;
+        }
+        const alreadyLoggedIn = data?.session != null;
+        if (alreadyLoggedIn) {
+          window.location.href = 'todo.html';
+          return;
+        }
+        const { error: loginError } = await supabase.auth.signInWithPassword({ email, password });
+        if (!loginError) {
+          window.location.href = 'todo.html';
+          return;
+        }
+        errorEl.textContent = 'Check your email to confirm, then log in.';
+      } catch (e) {
+        errorEl.textContent = `Unexpected error: ${e?.message || e}`;
+      }
+    }
+
+    async function forgotPassword() {
+      const email = document.getElementById('email').value.trim();
+      const errorEl = document.getElementById('error');
+      const successEl = document.getElementById('success');
+      errorEl.textContent = '';
+      successEl.textContent = '';
+      if (!email) { errorEl.textContent = 'Enter your email address.'; return; }
+      try {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${location.origin}/reset.html`
+        });
+        if (error) {
+          errorEl.textContent = error.message;
+          return;
+        }
+        successEl.textContent = 'Password reset email sent! Check your inbox.';
+      } catch (e) {
+        errorEl.textContent = `Error: ${e?.message || e}`;
+      }
+    }
+
+    document.getElementById('loginBtn').addEventListener('click', login);
+    document.getElementById('signupBtn').addEventListener('click', signup);
+    document.getElementById('forgotBtn').addEventListener('click', forgotPassword);
+
+    // If already logged in, redirect
+    (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) window.location.href = 'todo.html';
+    })();
+  </script>
+</body>
+</html>
